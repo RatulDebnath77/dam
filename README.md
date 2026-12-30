@@ -25,7 +25,7 @@ The API key is sent only by the Nuxt server-side proxy and is not exposed to the
 npm run dev
 ```
 
-Open `http://localhost:3000`. Upload images at `/upload/image` and videos at `/upload/video`. Fixed-company upload pages at `/upload/acme/image` and `/upload/acme/video` always target company code `acme`. The standard libraries at `/media/images` and `/media/videos` require a company code to browse the CDN. Fixed-company saved lists at `/media/acme/images` and `/media/acme/videos` read upload metadata from this browser's local storage, stored separately for images and videos; these local lists are not shared across browsers or devices. Selected images and videos open at `/media/images/<company-code>/<media-id>` and `/media/videos/<company-code>/<media-id>`.
+Open `http://localhost:3000`. Upload images at `/upload/image` and videos at `/upload/video`. The libraries at `/media/images` and `/media/videos` require a company code to browse the CDN. Selected images and videos open at `/media/images/<company-code>/<media-id>` and `/media/videos/<company-code>/<media-id>`.
 
 When the CDN accepts an upload for background processing, the upload page polls its task until completion and remains locked while processing. It shows a success message when the task finishes or an error if processing fails.
 

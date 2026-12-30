@@ -1,12 +1,18 @@
 <script setup lang="ts">
+import 'video.js/dist/video-js.css'
+import type videojs from 'video.js'
 import { saveUploadedMedia } from '~/utils/mediaInfoStorage'
 import type { MediaInfo, MediaType } from '~/utils/mediaInfoStorage'
+
+type VideoJsPlayer = ReturnType<typeof videojs>
 
 const props = defineProps<{
   mediaType: MediaType
   fixedCompanyCode?: string
 }>()
-const chunkLengthSeconds = 10
+const mediaQuality = ref(100)
+const mediaResolution = ref(100)
+const chunkLengthSeconds = ref('0')
 const taskPollIntervalMs = 2000
 
 type UploadResult = MediaInfo | { task_id: string }
@@ -17,7 +23,20 @@ const companyCode = ref(props.fixedCompanyCode ?? '')
 const isCompanyCodeFixed = computed(() => Boolean(props.fixedCompanyCode))
 const file = ref<File | null>(null)
 const filePreview = ref('')
-const chunkVideo = ref(false)
+const uploadedMedia = ref<MediaInfo | null>(null)
+const uploadedVideoElement = ref<HTMLVideoElement | null>(null)
+const uploadedVideoUrl = computed(() => {
+  const media = uploadedMedia.value
+  if (!media || props.mediaType !== 'video') return ''
+  return `/api/cdn/${media.company_code}/${media.file_name}.${media.file_extension}`
+})
+const uploadedMediaRoute = computed(() => {
+  const media = uploadedMedia.value
+  if (!media) return ''
+  const routeType = props.mediaType === 'image' ? 'images' : 'videos'
+  return `/media/${routeType}/${encodeURIComponent(media.company_code)}/${encodeURIComponent(String(media.media_id))}`
+})
+let uploadedVideoPlayer: VideoJsPlayer | null = null
 const dragging = ref(false)
 const uploadState = ref<UploadState>('idle')
 const uploaded = ref(false)
@@ -37,7 +56,7 @@ watch(file, (selected) => {
 })
 
 function setFile(selected: FileList | null) {
-  if (uploading.value) return
+  if (uploading.value || uploaded.value) return
   const selectedFile = selected?.[0]
   if (!selectedFile) return
 
@@ -48,6 +67,7 @@ function setFile(selected: FileList | null) {
   }
 
   file.value = selectedFile
+  uploadedMedia.value = null
   uploaded.value = false
   uploadedMediaId.value = null
   mediaIdCopied.value = false
@@ -56,6 +76,7 @@ function setFile(selected: FileList | null) {
 
 function clearFile() {
   file.value = null
+  uploadedMedia.value = null
   uploaded.value = false
   uploadedMediaId.value = null
   mediaIdCopied.value = false
@@ -64,13 +85,42 @@ function clearFile() {
 
 function onDrop(event: DragEvent) {
   dragging.value = false
-  if (uploading.value) return
+  if (uploading.value || uploaded.value) return
   setFile(event.dataTransfer?.files || null)
 }
 
 function onDragEnter() {
-  if (!uploading.value) dragging.value = true
+  if (!uploading.value && !uploaded.value) dragging.value = true
 }
+
+watch([uploadedVideoUrl, uploadedVideoElement], async ([url, element]) => {
+  if (!url || !element) {
+    uploadedVideoPlayer?.dispose()
+    uploadedVideoPlayer = null
+    return
+  }
+
+  const { default: createVideoPlayer } = await import('video.js')
+  if (uploadedVideoElement.value !== element || uploadedVideoUrl.value !== url) return
+
+  uploadedVideoPlayer?.dispose()
+  uploadedVideoPlayer = createVideoPlayer(element, {
+    controls: true,
+    fluid: false,
+    playsinline: true,
+    preload: 'metadata'
+  })
+
+  const extension = uploadedMedia.value?.file_extension.toLowerCase()
+  const contentTypes: Record<string, string> = {
+    m3u8: 'application/x-mpegURL',
+    mp4: 'video/mp4',
+    webm: 'video/webm',
+    ogv: 'video/ogg'
+  }
+  const type = extension ? contentTypes[extension] : undefined
+  uploadedVideoPlayer.src({ src: url, ...(type ? { type } : {}) })
+}, { immediate: true })
 
 async function waitForTask(taskId: string, company: string): Promise<MediaInfo> {
   const taskUrl = `/api/cdn/upload/${encodeURIComponent(company)}/task/${encodeURIComponent(taskId)}`
@@ -127,8 +177,10 @@ async function upload() {
     const headers: Record<string, string> = {
       'company-code': companyCode.value.trim()
     }
-    if (props.mediaType === 'video' && chunkVideo.value) {
-      headers['video-chunk-length'] = String(chunkLengthSeconds)
+    if (mediaQuality.value < 100) headers.quality = String(mediaQuality.value / 100)
+    if (mediaResolution.value < 100) headers.resolution = String(mediaResolution.value / 100)
+    if (props.mediaType === 'video' && chunkLengthSeconds.value !== '0') {
+      headers['video-chunk-length'] = chunkLengthSeconds.value
     }
 
     const result = await $fetch<UploadResult>(`/api/cdn/upload/${props.mediaType}`, {
@@ -147,6 +199,7 @@ async function upload() {
       mediaInfo = result
     }
 
+    uploadedMedia.value = mediaInfo
     uploadedMediaId.value = mediaInfo.media_id
 
     try {
@@ -178,6 +231,7 @@ async function upload() {
 
 onBeforeUnmount(() => {
   if (filePreview.value) URL.revokeObjectURL(filePreview.value)
+  uploadedVideoPlayer?.dispose()
 })
 </script>
 
@@ -205,19 +259,40 @@ onBeforeUnmount(() => {
         <template v-if="file">
           <img
             v-if="mediaType === 'image'"
-            :src="filePreview"
-            alt="Selected image preview"
+            :src="uploadedMedia ? `/api/cdn/${uploadedMedia.company_code}/${uploadedMedia.file_name}.${uploadedMedia.file_extension}` : filePreview"
+            :alt="uploadedMedia ? uploadedMedia.file_name : 'Selected image preview'"
             class="preview-image image-preview"
           >
+          <video
+            v-else-if="uploadedMedia"
+            ref="uploadedVideoElement"
+            class="preview-image video-js vjs-default-skin"
+            playsinline
+          />
           <video v-else :src="filePreview" muted controls class="preview-image" />
-          <button
-            type="button"
-            class="replace-button"
-            aria-label="Remove selected file"
-            title="Remove selected file"
-            :disabled="uploading"
-            @click="clearFile"
-          >×</button>
+          <div class="preview-toolbar">
+            <div v-if="uploadedMedia" class="rendered-media-info">
+              <strong>Rendered media</strong>
+              <span>Preview of the media returned by the CDN.</span>
+            </div>
+            <div class="preview-actions">
+              <NuxtLink
+                v-if="uploadedMedia"
+                :to="uploadedMediaRoute"
+                class="secondary-button open-uploaded-media"
+              >
+                Open media
+              </NuxtLink>
+              <button
+                type="button"
+                class="secondary-button close-preview-button"
+                aria-label="Close preview"
+                title="Close preview"
+                :disabled="uploading"
+                @click="clearFile"
+              ><span aria-hidden="true">×</span> Close preview</button>
+            </div>
+          </div>
         </template>
         <label v-else class="dropzone-empty">
           <input
@@ -241,25 +316,63 @@ onBeforeUnmount(() => {
             class="text-input"
             placeholder="e.g. acme"
             autocomplete="organization"
-            :disabled="uploading || isCompanyCodeFixed"
+            :disabled="uploading || uploaded || isCompanyCodeFixed"
             :aria-invalid="!isCompanyCodeFixed && companyCode.length > 0 && !isValidCompanyCode"
           >
         </div>
 
-        <label v-if="mediaType === 'video'" class="chunk-option">
+        <div class="transformation-options">
+          <label class="transformation-option" for="media-quality">
+            <span class="transformation-option-heading">
+              <strong>Media quality</strong>
+              <output>{{ mediaQuality }}%</output>
+            </span>
+            <input
+              id="media-quality"
+              v-model.number="mediaQuality"
+              type="range"
+              min="10"
+              max="100"
+              step="5"
+              :disabled="uploading || uploaded"
+            >
+          </label>
+          <label class="transformation-option" for="media-resolution">
+            <span class="transformation-option-heading">
+              <strong>Resolution scale</strong>
+              <output>{{ mediaResolution }}%</output>
+            </span>
+            <input
+              id="media-resolution"
+              v-model.number="mediaResolution"
+              type="range"
+              min="10"
+              max="100"
+              step="5"
+              :disabled="uploading || uploaded"
+            >
+          </label>
+        </div>
+
+        <div v-if="mediaType === 'video'" class="chunk-option">
           <span class="chunk-label">
-            <strong>Split into HLS chunks</strong>
-            <small>{{ chunkLengthSeconds }}-second video segments</small>
+            <strong>HLS segment duration</strong>
+            <small>Choose 0 seconds to keep the original video unsegmented.</small>
           </span>
-          <input
-            v-model="chunkVideo"
-            class="switch-input"
-            type="checkbox"
-            :disabled="uploading"
-            aria-label="Enable video chunking"
+          <select
+            v-model="chunkLengthSeconds"
+            class="text-input chunk-select"
+            :disabled="uploading || uploaded"
+            aria-label="HLS segment duration"
           >
-          <span class="switch-track" aria-hidden="true" />
-        </label>
+            <option value="0">0 seconds — no HLS</option>
+            <option value="2">2 seconds</option>
+            <option value="5">5 seconds</option>
+            <option value="10">10 seconds</option>
+            <option value="15">15 seconds</option>
+            <option value="30">30 seconds</option>
+          </select>
+        </div>
 
         <div
           v-if="notice"
@@ -276,28 +389,40 @@ onBeforeUnmount(() => {
           </button>
         </div>
 
-        <button
-          type="button"
-          class="primary-button upload-button"
-          :class="{ 'upload-success': uploaded }"
-          :disabled="uploading || uploaded || !isValidCompanyCode || !file"
-          @click="upload"
-        >
-          {{ uploadState === 'uploading' ? 'Uploading...' : uploadState === 'processing' ? 'Processing...' : uploaded ? 'Uploaded' : `Upload ${mediaType}` }}
-        </button>
+        <div class="upload-actions">
+          <button
+            type="button"
+            class="primary-button upload-button"
+            :class="{ 'upload-success': uploaded }"
+            :disabled="uploading || uploaded || !isValidCompanyCode || !file"
+            @click="upload"
+          >
+            {{ uploadState === 'uploading' ? 'Uploading...' : uploadState === 'processing' ? 'Processing...' : uploaded ? 'Close preview to select a new file' : `Upload ${mediaType}` }}
+          </button>
+        </div>
       </aside>
     </div>
   </div>
 </template>
 
 <style scoped>
+.page {
+  height: calc(100vh - 102px);
+  height: calc(100dvh - 102px);
+  display: flex;
+  flex-direction: column;
+}
+.page-header { flex: 0 0 auto; }
 .upload-layout {
+  flex: 1;
+  min-height: 0;
   display: grid;
   grid-template-columns: minmax(0, 1.55fr) minmax(280px, 0.45fr);
   gap: 18px;
 }
 .dropzone {
-  min-height: 470px;
+  min-height: 0;
+  height: 100%;
   display: grid;
   place-items: center;
   overflow: hidden;
@@ -328,30 +453,79 @@ onBeforeUnmount(() => {
   font-size: 28px;
 }
 .has-file { position: relative; border-style: solid; background: #111; }
-.preview-image { width: 100%; height: 470px; object-fit: contain; }
+.preview-image { width: 100%; height: 100%; max-height: 100%; object-fit: contain; }
+.preview-image.video-js .vjs-tech { object-fit: contain; }
+.preview-toolbar {
+  position: absolute;
+  top: 14px;
+  left: 14px;
+  right: 14px;
+  z-index: 2;
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.rendered-media-info {
+  display: grid;
+  gap: 3px;
+  max-width: 100%;
+  border-radius: 8px;
+  padding: 8px 10px;
+  color: white;
+  background: rgba(17, 17, 17, .82);
+  font-size: 11px;
+}
+.rendered-media-info span { color: rgba(255,255,255,.78); }
+.preview-actions {
+  display: flex;
+  margin-left: auto;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.open-uploaded-media {
+  height: 38px;
+  padding: 0 12px;
+  font-size: 12px;
+}
 .image-preview {
   background-color: #222;
   background-image: repeating-conic-gradient(#333 0% 25%, #222 0% 50%);
   background-size: 20px 20px;
 }
-.replace-button {
-  position: absolute;
-  right: 14px;
-  top: 14px;
-  width: 38px;
+.close-preview-button {
+  min-width: 38px;
   height: 38px;
-  border: 0;
-  border-radius: 50%;
-  padding: 0;
-  background: rgba(255,255,255,.92);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 0 12px;
+  color: var(--ink);
+  background: white;
   cursor: pointer;
-  font-weight: 700;
-  font-size: 24px;
+  font-weight: 750;
+  font-size: 12px;
   line-height: 1;
+  white-space: nowrap;
 }
-.replace-button:disabled { cursor: not-allowed; opacity: .58; }
-.upload-panel { display: flex; flex-direction: column; gap: 22px; padding: 22px; }
-.upload-button { width: 100%; margin-top: auto; }
+.close-preview-button:disabled { cursor: not-allowed; opacity: .58; }
+.close-preview-button span { font-size: 24px; }
+.upload-panel {
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  overflow-y: auto;
+  padding: 22px;
+}
+.upload-actions { display: grid; grid-template-columns: 1fr; gap: 8px; margin-top: auto; }
+.upload-button { width: 100%; }
 .upload-media-id {
   display: flex;
   align-items: center;
@@ -366,52 +540,35 @@ onBeforeUnmount(() => {
 }
 .upload-media-id code { color: var(--ink); font-weight: 750; }
 .copy-id-button { height: 34px; padding: 0 12px; font-size: 12px; }
-.upload-button.upload-success { background: var(--green); }
+.upload-button.upload-success {
+  height: auto;
+  min-height: 48px;
+  padding: 8px 12px;
+  background: var(--green);
+  white-space: normal;
+}
 .upload-button.upload-success:hover { background: #276b55; }
+.transformation-options { display: grid; gap: 16px; }
+.transformation-option { display: grid; gap: 8px; }
+.transformation-option-heading { display: flex; justify-content: space-between; gap: 12px; font-size: 13px; }
+.transformation-option-heading output { color: var(--muted); font-variant-numeric: tabular-nums; }
+.transformation-option input[type="range"] { width: 100%; accent-color: var(--green); }
 .chunk-option {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
+  display: grid;
+  gap: 10px;
   padding: 13px;
   border: 1px solid var(--line);
   border-radius: 10px;
-  cursor: pointer;
 }
 .chunk-label strong, .chunk-label small { display: block; }
 .chunk-label strong { font-size: 13px; }
 .chunk-label small { margin-top: 4px; color: var(--muted); font-size: 11px; }
-.switch-input {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  opacity: 0;
-}
-.switch-track {
-  position: relative;
-  flex: 0 0 42px;
-  height: 24px;
-  border-radius: 99px;
-  background: #d9dad5;
-  transition: background 150ms;
-}
-.switch-track::after {
-  position: absolute;
-  top: 3px;
-  left: 3px;
-  width: 18px;
-  height: 18px;
-  border-radius: 50%;
-  background: white;
-  content: '';
-  transition: transform 150ms;
-}
-.switch-input:checked + .switch-track { background: var(--green); }
-.switch-input:checked + .switch-track::after { transform: translateX(18px); }
-.switch-input:focus-visible + .switch-track { outline: 3px solid rgba(47, 125, 100, .25); outline-offset: 2px; }
+.chunk-select { cursor: pointer; }
+.chunk-select:disabled { cursor: not-allowed; }
 @media (max-width: 820px) {
+  .page { height: auto; min-height: calc(100vh - 76px); min-height: calc(100dvh - 76px); }
   .upload-layout { grid-template-columns: 1fr; }
   .dropzone, .preview-image { min-height: 340px; height: 340px; }
+  .upload-panel { height: auto; min-height: 0; overflow: visible; }
 }
 </style>

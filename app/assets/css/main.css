@@ -67,6 +67,8 @@ button, a { -webkit-tap-highlight-color: transparent; }
   box-shadow: 0 8px 20px rgba(27, 29, 33, 0.12);
 }
 
+.brand-icon { width: 20px; height: 20px; }
+
 .nav { display: grid; gap: 5px; }
 
 .fixed-upload-nav {
@@ -107,6 +109,32 @@ button, a { -webkit-tap-highlight-color: transparent; }
   height: 19px;
   display: grid;
   place-items: center;
+}
+
+.nav-icon svg {
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.media-upload-icon { position: relative; }
+.media-upload-icon .upload-media-icon { width: 19px; height: 19px; }
+.media-upload-icon .upload-arrow-icon {
+  position: absolute;
+  right: -4px;
+  bottom: -3px;
+  z-index: 1;
+  width: 12px;
+  height: 12px;
+  border: 1px solid var(--panel);
+  border-radius: 50%;
+  padding: 1px;
+  background: var(--panel);
+  stroke-width: 2.5;
 }
 
 .sidebar-footer {

@@ -15,6 +15,8 @@ const companyCode = computed(() => String(route.params.company))
 const mediaId = computed(() => String(route.params.id))
 const videoElement = ref<HTMLVideoElement | null>(null)
 const thumbnailInput = ref<HTMLInputElement | null>(null)
+const linkCopied = ref(false)
+const timestampCopied = ref(false)
 const deleting = ref(false)
 const deleteError = ref('')
 const thumbnailFile = ref<File | null>(null)
@@ -175,6 +177,7 @@ onBeforeUnmount(() => {
 async function copyUrl() {
   if (!mediaUrl.value) return
   await navigator.clipboard.writeText(new URL(mediaUrl.value, window.location.origin).toString())
+  linkCopied.value = true
 }
 
 async function copyAtTimestamp() {
@@ -184,6 +187,7 @@ async function copyAtTimestamp() {
   const url = new URL(window.location.href)
   url.searchParams.set('t', String(Math.floor(video.currentTime)))
   await navigator.clipboard.writeText(url.toString())
+  timestampCopied.value = true
 }
 
 function selectThumbnail(event: Event) {
@@ -392,13 +396,17 @@ async function deleteMedia() {
 
         <div class="details-actions">
           <a :href="mediaUrl" download class="primary-button">Download</a>
-          <button type="button" class="secondary-button" @click="copyUrl">Copy link</button>
+          <button type="button" class="secondary-button" @click="copyUrl">
+            {{ linkCopied ? 'Copied' : 'Copy link' }}
+          </button>
           <button
             v-if="mediaType === 'video'"
             type="button"
             class="secondary-button copy-timestamp"
             @click="copyAtTimestamp"
-          >Copy at timestamp</button>
+          >
+            {{ timestampCopied ? 'Copied' : 'Copy at timestamp' }}
+          </button>
           <button type="button" class="danger-button" :disabled="deleting || thumbnailUploading" @click="deleteMedia">
             {{ deleting ? 'Deleting...' : 'Delete media' }}
           </button>
