@@ -29,6 +29,8 @@ Open `http://localhost:3000`. Upload images at `/upload/image` and videos at `/u
 
 When the CDN accepts an upload for background processing, the upload page polls its task until completion and remains locked while processing. It shows a success message when the task finishes or an error if processing fails.
 
+Video previews use Video.js for HLS and common browser-supported formats. If native playback fails, the page tries a browser-compatible WebM/MP4 conversion; this fallback requires `FORMAT_TRANSFORMATION=true` and FFmpeg on the CDN backend. Actual codec support still depends on the browser.
+
 ## Production
 
 ```bash

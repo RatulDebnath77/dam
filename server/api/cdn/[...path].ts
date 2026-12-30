@@ -43,8 +43,12 @@ export default defineEventHandler(async (event) => {
   const contentType = response.headers.get('content-type')
   const disposition = response.headers.get('content-disposition')
   const location = response.headers.get('location')
+  const acceptRanges = response.headers.get('accept-ranges')
+  const contentRange = response.headers.get('content-range')
   if (contentType) setHeader(event, 'content-type', contentType)
   if (disposition) setHeader(event, 'content-disposition', disposition)
+  if (acceptRanges) setHeader(event, 'accept-ranges', acceptRanges)
+  if (contentRange) setHeader(event, 'content-range', contentRange)
   if (location) {
     const target = new URL(location, `${apiUrl}/${path}`)
     if (
@@ -59,6 +63,11 @@ export default defineEventHandler(async (event) => {
     }
   }
 
-  if (method === 'HEAD' || response._data == null) return undefined
+  if (method === 'HEAD') {
+    const contentLength = response.headers.get('content-length')
+    if (contentLength) setHeader(event, 'content-length', Number(contentLength))
+    return undefined
+  }
+  if (response._data == null) return undefined
   return new Uint8Array(response._data)
 })

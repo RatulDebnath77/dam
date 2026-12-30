@@ -116,6 +116,10 @@ function mediaUrl(item: MediaInfo) {
   return `/api/cdn/${item.company_code}/${item.file_name}.${item.file_extension}`
 }
 
+function imageThumbnailUrl(item: MediaInfo) {
+  return `${mediaUrl(item)}?resolution=0.5`
+}
+
 function thumbnailUrl(item: MediaInfo) {
   const thumbnail = item.thumbnail_url || item.thumb_url
   if (!thumbnail) return ''
@@ -213,10 +217,10 @@ function thumbnailUrl(item: MediaInfo) {
         }"
         class="media-card panel"
       >
-        <div class="media-thumb">
+        <div class="media-thumb" :class="{ 'image-thumb': mediaType === 'image' }">
           <img
             v-if="mediaType === 'image'"
-            :src="mediaUrl(item)"
+            :src="imageThumbnailUrl(item)"
             :alt="item.file_name"
             loading="lazy"
           >
@@ -285,6 +289,11 @@ function thumbnailUrl(item: MediaInfo) {
 .media-card { min-width: 0; overflow: hidden; color: inherit; text-decoration: none; transition: transform 150ms, box-shadow 150ms; }
 .media-card:hover { transform: translateY(-3px); box-shadow: 0 16px 38px rgba(38,39,35,.09); }
 .media-thumb { position: relative; height: 180px; overflow: hidden; background: #191b1d; }
+.media-thumb.image-thumb {
+  background-color: #fff;
+  background-image: conic-gradient(#e2e3df 25%, transparent 0 50%, #e2e3df 0 75%, transparent 0);
+  background-size: 18px 18px;
+}
 .media-thumb img { width: 100%; height: 100%; object-fit: cover; }
 .type-badge {
   position: absolute;

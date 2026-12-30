@@ -12,9 +12,9 @@
     "postinstall": "nuxt prepare"
   },
   "dependencies": {
-    "hls.js": "^1.7.5",
     "nuxt": "^4.7.1",
     "parse-duration": "^2.3.1",
+    "video.js": "^8.24.2",
     "vue": "^3.5.48",
     "vue-router": "^5.7.7"
   },
