@@ -1,75 +1,44 @@
-# Nuxt Minimal Starter
+# Media CDN frontend
 
-Look at the [Nuxt documentation](https://nuxt.com/docs/getting-started/introduction) to learn more.
+Nuxt frontend for the CDN media service. It supports uploading images and videos, browsing company libraries, and previewing or playing selected media.
 
 ## Setup
 
-Make sure to install dependencies:
+Install dependencies:
 
 ```bash
-# npm
 npm install
-
-# pnpm
-pnpm install
-
-# yarn
-yarn install
-
-# bun
-bun install
 ```
 
-## Development Server
+Configure the backend URL and, if enabled, its API key:
 
-Start the development server on `http://localhost:3000`:
+```powershell
+$env:CDN_API_URL = "http://127.0.0.1:8000"
+$env:CDN_API_KEY = "your-api-key"
+```
+
+The API key is sent only by the Nuxt server-side proxy and is not exposed to the browser. The backend must allow the Nuxt origin in its CORS configuration for direct media URLs returned in metadata; media content served through the frontend proxy does not require browser-to-backend CORS.
+
+## Development
 
 ```bash
-# npm
 npm run dev
-
-# pnpm
-pnpm dev
-
-# yarn
-yarn dev
-
-# bun
-bun run dev
 ```
+
+Open `http://localhost:3000`. Upload images at `/upload/image` and videos at `/upload/video`. Fixed-company upload pages at `/upload/acme/image` and `/upload/acme/video` always target company code `acme`. The standard libraries at `/media/images` and `/media/videos` require a company code to browse the CDN. Fixed-company saved lists at `/media/acme/images` and `/media/acme/videos` read upload metadata from this browser's local storage, stored separately for images and videos; these local lists are not shared across browsers or devices. Selected images and videos open at `/media/images/<company-code>/<media-id>` and `/media/videos/<company-code>/<media-id>`.
+
+When the CDN accepts an upload for background processing, the upload page polls its task until completion and remains locked while processing. It shows a success message when the task finishes or an error if processing fails.
 
 ## Production
 
-Build the application for production:
-
 ```bash
-# npm
 npm run build
-
-# pnpm
-pnpm build
-
-# yarn
-yarn build
-
-# bun
-bun run build
+npm run preview
 ```
 
-Locally preview production build:
+## Lint
 
 ```bash
-# npm
-npm run preview
-
-# pnpm
-pnpm preview
-
-# yarn
-yarn preview
-
-# bun
-bun run preview
+npm run lint
+npm run lint:fix
 ```
-
-Check out the [deployment documentation](https://nuxt.com/docs/getting-started/deployment) for more information.
