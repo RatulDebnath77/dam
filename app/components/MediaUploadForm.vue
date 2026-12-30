@@ -203,7 +203,12 @@ onBeforeUnmount(() => {
         @drop.prevent="onDrop"
       >
         <template v-if="file">
-          <img v-if="mediaType === 'image'" :src="filePreview" alt="Selected image preview" class="preview-image">
+          <img
+            v-if="mediaType === 'image'"
+            :src="filePreview"
+            alt="Selected image preview"
+            class="preview-image image-preview"
+          >
           <video v-else :src="filePreview" muted controls class="preview-image" />
           <button
             type="button"
@@ -324,6 +329,11 @@ onBeforeUnmount(() => {
 }
 .has-file { position: relative; border-style: solid; background: #111; }
 .preview-image { width: 100%; height: 470px; object-fit: contain; }
+.image-preview {
+  background-color: #222;
+  background-image: repeating-conic-gradient(#333 0% 25%, #222 0% 50%);
+  background-size: 20px 20px;
+}
 .replace-button {
   position: absolute;
   right: 14px;

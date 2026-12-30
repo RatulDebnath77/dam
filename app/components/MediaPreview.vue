@@ -300,7 +300,7 @@ async function deleteMedia() {
     </div>
 
     <div v-else-if="media" class="viewer-layout">
-      <section class="preview-panel panel">
+      <section class="preview-panel panel" :class="{ 'image-preview-panel': mediaType === 'image' }">
         <img v-if="mediaType === 'image'" :src="mediaUrl" :alt="media.file_name">
         <video
           v-else
@@ -421,12 +421,18 @@ async function deleteMedia() {
   overflow: hidden;
   background: #17191b;
 }
+.image-preview-panel {
+  background-color: #222;
+  background-image: repeating-conic-gradient(#333 0% 25%, #222 0% 50%);
+  background-size: 20px 20px;
+}
 .preview-panel img,
 .preview-panel .video-js {
   width: 100%;
   max-height: 560px;
   height: 560px;
 }
+.preview-panel img { object-fit: contain; }
 .preview-panel .video-js .vjs-tech { object-fit: contain; }
 .preview-panel .notice { margin: 12px; }
 .details-panel {
